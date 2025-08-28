@@ -1,0 +1,158 @@
+= TXT Scanner: `main.py`
+Levin
+
+
+== Gyors indulás (venv opcionális)
+[source,bash]
+----
+python -m venv .venv
+source .venv/bin/activate  
+python3 main.py -r
+----
+
+== Cél és összefoglaló
+A program .txt fájlokból kigyűjti:
+* a szubreddit hivatkozásokat (`r/<név>` normalizálva, kisbetűsen), és
+* a felhasználóneveket (két tipikus minta alapján: `by <user>:` és sor eleji `<user>:`).
+
+Az eredményt két, duplikációmentesített listába menti:
+* `msubs.txt` – szubredditek
+* `musers.txt` – felhasználónevek
+
+A kimeneti listák meglévő tartalmát **betölti**, majd az újonnan talált elemeket hozzáadja (összefésülés + rendezés), így a futások **inkrementálisak**.
+
+== Fő tulajdonságok
+* **Duplikációmentesítés:** meglévő kimeneti fájlok tartalmát újrafelhasználja.
+* **Normalizálás (subreddit):** minden találat `r/<név>` alakra kényszerítve, kisbetűsen.
+* **Rugalmas bemenet:** megadott mappából, opcionálisan rekurzívan (`-r`).
+* **Rendezés:** A --sort kapcsoló segítségével lehet rendezetten is kérni a kimenetet 
+* **Determinista kimenet:** rendezett (abc) listák, 1 elem / sor.
+
+== Könyvtárstruktúra és alapértelmezések
+[cols="1,3",options="header"]
+|===
+|Változó | Alapértelmezett érték / Leírás
+
+|`DEFAULT_INPUT` | `te/input/könyvtárad`
+|`DEFAULT_OUTPUT` | `te/output/könyvtárad`
+|Kimeneti fájlok | `msubs.txt`, `musers.txt` (a `DEFAULT_OUTPUT` vagy a megadott `--outdir` alatt)
+|Bemenet | Csak `*.txt` fájlok (rekurzió opcionális)
+|===
+
+== Használat
+[source,bash]
+----
+python3 main.py [--indir PATH] [--outdir PATH] [-r|--recursive] [--sort]
+----
+
+[cols="2,4,4",options="header"]
+|===
+|Kapcsoló | Jelentés | Megjegyzés
+
+|`--indir PATH` | Bemeneti mappa | Ha nincs megadva, `DEFAULT_INPUT`
+|`--outdir PATH` | Kimeneti mappa | Ha nincs megadva, `DEFAULT_OUTPUT`
+|`-r`, `--recursive` | Alkönyvtárak bejárása | Mintázat: `**/*.txt`
+|`--sort` | Rendezés | nevek rendezése abc sorrendbe
+
+|===
+
+== Példák
+* **Alapértelmezett mappákkal:**
++
+[source,bash]
+----
+python3 main.py
+----
+* **Megadott mappák, nem rekurzívan:**
++
+[source,bash]
+----
+python3 main.py --indir ./samples --outdir ./out
+----
+
+== Mintakimenet
+A futás végén összegzés:
+[source,txt]
+----
+Kész.
+  Szubredditek -> /.../output/msubs.txt (összesen 128)
+  Felhasználók -> /.../output/musers.txt (összesen 342)
+----
+
+A fájlok soronként egy-egy elemet tartalmaznak, pl.:
+[source,txt]
+----
+r/askhungary
+r/hungary
+r/realhungary
+----
+
+== Regex szabályok (mit keres pontosan?)
+[cols="2,5,5",options="header"]
+|===
+|Cél | Minta | Példa találat
+
+|Szubreddit | `\br/([A-Za-z0-9_]+)\b` | "nézd: r/Hungary" → `r/hungary`
+|Felhasználó (”by …:”) | `\bby\s+([A-Za-z0-9_]+)\s*:` *(case-insensitive)* | "by SomeUser:" → `SomeUser`
+|Felhasználó (sor eleji ”name:”) | `^\s*(?!Post\b)(?!comment\b)([A-Za-z0-9_]+)\s*:` *(case-insensitive)* | "myUser42: text" → `myUser42`
+|===
+
+
+== Folyamat áttekintése
+. **Bemeneti fájlok felderítése** (`*.txt` vagy `**/*.txt`).
+. **Meglévő listák beolvasása** (`msubs.txt`, `musers.txt` → set).
+. **Fájlok feldolgozása soronként:**
+.. Subreddit találatok normalizálása (`r/<név>`, lowercase) és gyűjtése.
+.. Felhasználónév találatok gyűjtése a két szabály szerint.
+. **Unió és rendezés** a meglévő listákkal.
+. **Mentés** (kimeneti mappa automatikus létrehozása).
+
+== Hibatűrés és üzenetek
+* Ha a bemeneti mappa **nem létezik** vagy **nem könyvtár**, a program leáll:
++
+[source,txt]
+----
+Hiba: <útvonal> nem létező mappa.
+----
+* Ha **nincs .txt fájl**, információs üzenet:
++
+[source,txt]
+----
+Nem találtam .txt fájlokat.
+----
+* Ha egy fájl olvasása sikertelen: figyelmeztetés a konzolra, a feldolgozás megy tovább:
++
+[source,txt]
+----
+Nem sikerült beolvasni: <útvonal> (<kivétel>)
+----
+
+
+
+== Példa (mini) bemenet → kimenet
+*Bemeneti sorok:*
+[source,txt]
+----
+check r/Hungary and r/RealHungary for details
+by Cool_User_123:
+Post title: something
+comment: by nope:
+another_user42: hello
+r/AskHungary
+----
+
+*Eredmény (`msubs.txt`):*
+[source,txt]
+----
+r/askhungary
+r/hungary
+r/realhungary
+----
+
+*Eredmény (`musers.txt`):*
+[source,txt]
+----
+another_user42
+cool_user_123
+----
+
